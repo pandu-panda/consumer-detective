@@ -8,7 +8,7 @@ Developed as part of the **AI-Powered ELT Project: From Prompting to Micro-Teach
 
 ## Live Demo
 
-- **Web App:** `https://<your-username>.github.io/<your-repo-name>/consumer_detectives.html`
+- **Web App:** `https://pandu-panda.github.io/consumer-detective/`
 
 > *(Replace the placeholders above after enabling GitHub Pages in your repository settings. If you rename `consumer_detectives.html` to `index.html`, the app will load directly at `https://<your-username>.github.io/<your-repo-name>/`.)*
 
