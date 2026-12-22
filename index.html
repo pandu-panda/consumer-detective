@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consumer Detectives: Spot the Fake Review</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & Inter with safe system fallbacks -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            slatebg: '#F4F7FB',
+            navy: '#0F172A',
+            detective: {
+              DEFAULT: '#0D9488',
+              dark: '#0F766E',
+              light: '#CCFBF1'
+            },
+            clue: {
+              DEFAULT: '#F59E0B',
+              light: '#FEF3C7'
+            },
+            honest: {
+              DEFAULT: '#10B981',
+              light: '#D1FAE5'
+            },
+            fake: {
+              DEFAULT: '#EF4444',
+              light: '#FEE2E2'
+            }
+          },
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #F4F7FB;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, .font-display {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Smooth Step Transitions */
+    .step-section {
+      display: none;
+      animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .step-section.active {
+      display: block;
+    }
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* 3D Flashcard Flip */
+    .perspective-1000 {
+      perspective: 1200px;
+    }
+    .flip-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+    .flip-card.flipped .flip-card-inner {
+      transform: rotateY(180deg);
+    }
+    .flip-card-front, .flip-card-back {
+      position: absolute;
+      inset: 0;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+      border-radius: 1.5rem;
+    }
+    .flip-card-back {
+      transform: rotateY(180deg);
+    }
+
+    /* Inline Vocab Tooltip */
+    .vocab-tip {
+      position: relative;
+      display: inline;
+      border-bottom: 2px dashed #0D9488;
+      cursor: help;
+      font-weight: 600;
+      color: #0F766E;
+      padding-bottom: 1px;
+      transition: background-color 0.2s;
+    }
+    .vocab-tip:hover,
+    .vocab-tip:focus {
+      background-color: #CCFBF1;
+      border-radius: 4px;
+      outline: none;
+    }
+    .vocab-tip::after {
+      content: attr(data-def);
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      background: #0F172A;
+      color: #FFFFFF;
+      font-size: 0.78rem;
+      font-weight: 500;
+      line-height: 1.3;
+      padding: 6px 10px;
+      border-radius: 8px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 50;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25);
+    }
+    .vocab-tip:hover::after,
+    .vocab-tip:focus::after {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Clue Highlights */
+    .clue-honest, .clue-fake, .clue-hype {
+      border-radius: 6px;
+      padding: 1px 4px;
+      transition: all 0.25s ease;
+    }
+    .clue-mode-on .clue-honest {
+      background-color: #D1FAE5;
+      color: #065F46;
+      box-shadow: inset 0 -2px 0 #10B981;
+      font-weight: 600;
+    }
+    .clue-mode-on .clue-fake {
+      background-color: #FEE2E2;
+      color: #991B1B;
+      box-shadow: inset 0 -2px 0 #EF4444;
+      font-weight: 700;
+    }
+    .clue-mode-on .clue-hype {
+      background-color: #FEF3C7;
+      color: #92400E;
+      box-shadow: inset 0 -2px 0 #F59E0B;
+      font-weight: 700;
+    }
+
+    /* Red Timer Pulse */
+    @keyframes pulseRed {
+      0%, 100% { background-color: #FEE2E2; color: #DC2626; transform: scale(1); }
+      50% { background-color: #EF4444; color: #FFFFFF; transform: scale(1.04); }
+    }
+    .timer-expired {
+      animation: pulseRed 1s infinite;
+    }
+
+    /* Confetti Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F4F7FB;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-detective-light selection:text-navy">
+
+  <!-- Confetti Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Sticky Top Navigation Bar -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-detective text-white flex items-center justify-center shadow-sm shrink-0">
+          <!-- Magnifying Glass SVG -->
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="flex items-center gap-2">
+            <span class="font-display font-extrabold text-navy text-base sm:text-lg tracking-tight">Consumer Detectives</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-detective-light text-detective-dark">
+              Grade 8 • A2
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden md:block">Spot the Fake Review • 5-Min Reading Lab</p>
+        </div>
+      </div>
+
+      <!-- 4 Step Tabs -->
+      <nav aria-label="Lesson Steps" class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl order-3 lg:order-2 w-full lg:w-auto justify-between lg:justify-center overflow-x-auto">
+        <button data-step="1" class="step-tab flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap">
+          <span>1. Case Brief</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/70 text-slate-600 font-semibold hidden sm:inline">0:30</span>
+        </button>
+        <button data-step="2" class="step-tab flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap">
+          <span>2. Vocab</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/70 text-slate-600 font-semibold hidden sm:inline">1:00</span>
+        </button>
+        <button data-step="3" class="step-tab flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap">
+          <span>3. Spot the Fake</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/70 text-slate-600 font-semibold hidden sm:inline">2:00</span>
+        </button>
+        <button data-step="4" class="step-tab flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap">
+          <span>4. Quick Quiz</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/70 text-slate-600 font-semibold hidden sm:inline">1:30</span>
+        </button>
+      </nav>
+
+      <!-- Timer & Teacher Guide -->
+      <div class="flex items-center gap-2 order-2 lg:order-3">
+        <!-- 5:00 Countdown Timer -->
+        <div id="timer-box" class="flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-xl transition-colors">
+          <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
+          </svg>
+          <span id="timer-display" class="font-display font-extrabold text-sm tabular-nums text-navy min-w-[44px] text-center">05:00</span>
+          <button id="timer-toggle" title="Start / Pause Timer" class="w-6 h-6 rounded-lg bg-white hover:bg-detective hover:text-white text-navy flex items-center justify-center shadow-sm transition-colors">
+            <svg id="timer-icon-play" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <svg id="timer-icon-pause" class="w-3.5 h-3.5 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+            </svg>
+          </button>
+          <button id="timer-reset" title="Reset Timer" class="w-6 h-6 rounded-lg bg-white hover:bg-slate-200 text-slate-600 flex items-center justify-center shadow-sm transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 12a8 8 0 11-2.34-5.66L20 9"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Teacher Guide Button -->
+        <button id="open-guide-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors">
+          <svg class="w-4 h-4 text-clue" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+          <span class="hidden sm:inline">Teacher Guide</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7">
+
+    <!-- ==================== STEP 1: CASE BRIEF (0:30) ==================== -->
+    <section id="step-1" class="step-section active">
+      <div class="max-w-5xl mx-auto">
+        <!-- Mission Header -->
+        <div class="text-center mb-6">
+          <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-clue-light text-amber-800 text-xs sm:text-sm font-extrabold uppercase tracking-wider mb-3 shadow-sm">
+            <span>Case File #08-A</span> • <span>0:30 Brief</span>
+          </span>
+          <h1 class="font-display font-extrabold text-3xl sm:text-5xl text-navy tracking-tight mb-3">
+            Mission: <span class="text-detective">Spot the Fake Review!</span>
+          </h1>
+          <p class="text-base sm:text-xl text-slate-600 max-w-3xl mx-auto leading-relaxed">
+            You are <strong class="text-navy">Consumer Detectives</strong>. One online customer review is <strong class="text-fake">FAKE</strong>.
+            Read the product facts, learn 5 key words, and find the clues!
+          </p>
+        </div>
+
+        <!-- Mock E-Commerce Product Card -->
+        <div class="bg-white rounded-3xl shadow-lg border border-slate-200/80 overflow-hidden mb-6">
+          <div class="grid grid-cols-1 md:grid-cols-12 items-center">
+            <!-- Inline SVG Product Illustration -->
+            <div class="md:col-span-5 bg-gradient-to-br from-slate-50 via-teal-50/40 to-slate-100 p-6 sm:p-8 flex flex-col items-center justify-center relative border-b md:border-b-0 md:border-r border-slate-200/70">
+              <span class="absolute top-4 left-4 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-xs font-bold text-slate-700 shadow-sm border border-slate-200">
+                <span class="w-2 h-2 rounded-full bg-navy"></span>
+                <span class="w-2 h-2 rounded-full bg-white border border-slate-400"></span>
+                Black & White
+              </span>
+
+              <!-- Sleek Wireless Earbuds SVG -->
+              <svg viewBox="0 0 320 230" class="w-full max-w-[280px] h-auto drop-shadow-md" aria-label="SoundJoy Mini Earbuds in Black and White">
+                <defs>
+                  <linearGradient id="caseGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="100%" stop-color="#E2E8F0"/>
+                  </linearGradient>
+                  <linearGradient id="lidGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#F8FAFC"/>
+                    <stop offset="100%" stop-color="#CBD5E1"/>
+                  </linearGradient>
+                  <linearGradient id="budBlack" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#334155"/>
+                    <stop offset="100%" stop-color="#0F172A"/>
+                  </linearGradient>
+                </defs>
+
+                <!-- Ground shadow -->
+                <ellipse cx="160" cy="202" rx="108" ry="14" fill="#CBD5E1" opacity="0.55"/>
+
+                <!-- Charging Case (White) -->
+                <g transform="translate(88, 62)">
+                  <!-- Open Lid -->
+                  <path d="M12 42 C12 10, 132 10, 132 42 L132 54 L12 54 Z" fill="url(#lidGrad)" stroke="#94A3B8" stroke-width="2"/>
+                  <ellipse cx="72" cy="48" rx="46" ry="8" fill="#CBD5E1"/>
+                  <!-- Case Body -->
+                  <rect x="6" y="48" width="132" height="86" rx="34" fill="url(#caseGrad)" stroke="#94A3B8" stroke-width="2"/>
+                  <!-- Hinge highlight -->
+                  <line x1="12" y1="54" x2="132" y2="54" stroke="#94A3B8" stroke-width="2"/>
+                  <!-- LED Indicator -->
+                  <circle cx="72" cy="84" r="4" fill="#10B981"/>
+                  <circle cx="72" cy="84" r="7" fill="#10B981" opacity="0.22"/>
+                  <!-- Subtle Logo -->
+                  <text x="72" y="114" text-anchor="middle" font-size="11" font-weight="800" fill="#64748B" font-family="Plus Jakarta Sans, sans-serif">SOUNDJOY</text>
+                </g>
+
+                <!-- Left Earbud (Black) -->
+                <g transform="translate(36, 70) rotate(-14 35 60)">
+                  <rect x="26" y="46" width="18" height="66" rx="9" fill="url(#budBlack)"/>
+                  <circle cx="28" cy="36" r="21" fill="url(#budBlack)"/>
+                  <ellipse cx="14" cy="38" rx="8" ry="10" fill="#1E293B"/>
+                  <ellipse cx="12" cy="38" rx="4.5" ry="6.5" fill="#475569"/>
+                  <circle cx="35" cy="64" r="2" fill="#0D9488"/>
+                  <path d="M22 22 A14 14 0 0 1 38 22" fill="none" stroke="#64748B" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
+
+                <!-- Right Earbud (White) -->
+                <g transform="translate(216, 72) rotate(14 35 60)">
+                  <rect x="26" y="46" width="18" height="66" rx="9" fill="url(#caseGrad)" stroke="#94A3B8" stroke-width="2"/>
+                  <circle cx="42" cy="36" r="21" fill="url(#caseGrad)" stroke="#94A3B8" stroke-width="2"/>
+                  <ellipse cx="56" cy="38" rx="8" ry="10" fill="#CBD5E1"/>
+                  <ellipse cx="58" cy="38" rx="4.5" ry="6.5" fill="#94A3B8"/>
+                  <circle cx="35" cy="64" r="2" fill="#0D9488"/>
+                  <path d="M32 22 A14 14 0 0 1 48 22" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Product Info -->
+            <div class="md:col-span-7 p-6 sm:p-8">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-detective-light text-detective-dark text-xs font-bold uppercase tracking-wide">Official Store</span>
+                <div class="flex items-center gap-1.5">
+                  <div class="flex text-clue">
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>
+                    <svg class="w-4 h-4 text-slate-300 fill-current" viewBox="0 0 20 20"><path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/></svg>
+                  </div>
+                  <span class="font-bold text-sm text-navy">4.1</span>
+                  <span class="text-xs text-slate-500">(3 reviews)</span>
+                </div>
+              </div>
+
+              <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-navy mb-1">SoundJoy Mini Earbuds</h2>
+              <p class="font-display font-extrabold text-3xl text-detective mb-5">Rp 129.000</p>
+
+              <!-- 4 Official Product Facts -->
+              <p class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">Official Product Facts</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                  <div class="w-10 h-10 rounded-xl bg-teal-100 text-detective-dark flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2m4-2v2"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-500 font-semibold">Battery</div>
+                    <div class="text-sm sm:text-base font-bold text-navy">Up to 4 hours</div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                  <div class="w-10 h-10 rounded-xl bg-rose-100 text-fake flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/><line x1="4" y1="4" x2="20" y2="20" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-500 font-semibold">Water Resistance</div>
+                    <div class="text-sm sm:text-base font-bold text-navy">Not waterproof <span class="text-fake text-xs">(Keep dry!)</span></div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                  <div class="w-10 h-10 rounded-xl bg-slate-200 text-navy flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 010 18z" fill="currentColor"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-500 font-semibold">Colors</div>
+                    <div class="text-sm sm:text-base font-bold text-navy">Black &amp; White only</div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                  <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 17H4a2 2 0 01-2-2V5a2 2 0 012-2h11v12m0 0h4l2-4V9h-6m-6 8a2 2 0 11-4 0 2 2 0 014 0zm10 0a2 2 0 11-4 0 2 2 0 014 0z"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-500 font-semibold">Delivery</div>
+                    <div class="text-sm sm:text-base font-bold text-navy">2–4 days</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary CTA -->
+        <div class="flex justify-center">
+          <button data-goto="2" class="group inline-flex items-center gap-3 px-8 py-4 rounded-2xl bg-detective hover:bg-detective-dark text-white font-display font-extrabold text-lg sm:text-xl shadow-lg shadow-teal-600/20 hover:shadow-xl transition-all hover:-translate-y-0.5">
+            <span>Start Step 2: Learn 5 Words</span>
+            <svg class="w-6 h-6 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 2: INTERACTIVE VOCAB FLASHCARDS (1:00) ==================== -->
+    <section id="step-2" class="step-section">
+      <div class="max-w-5xl mx-auto">
+        <!-- Header & Controls -->
+        <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-detective-light text-detective-dark text-xs font-extrabold uppercase tracking-wider mb-1.5">
+              Step 2 • 1:00 Vocabulary Check
+            </span>
+            <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-navy">5 Detective Keywords</h2>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- ID Hint Toggle -->
+            <button id="toggle-id-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-clue text-xs sm:text-sm font-bold shadow-sm transition-all">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-300" id="id-dot"></span>
+              <span>Show ID Hint</span>
+            </button>
+
+            <!-- View Mode Toggle -->
+            <button id="toggle-vocab-view-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-navy hover:bg-slate-50 text-xs sm:text-sm font-bold shadow-sm transition-all">
+              <svg class="w-4 h-4 text-detective" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+              <span id="vocab-view-label">All 5 Grid</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Single Card View -->
+        <div id="vocab-single-view" class="max-w-2xl mx-auto">
+          <div class="flex items-center justify-between mb-3">
+            <span id="vocab-progress" class="text-sm font-bold text-slate-500">Word 1 of 5</span>
+            <div id="vocab-dots" class="flex items-center gap-1.5"></div>
+          </div>
+
+          <!-- 3D Flip Card -->
+          <div id="main-flip-card" class="flip-card perspective-1000 w-full h-[330px] sm:h-[360px] cursor-pointer mb-5 select-none" role="button" tabindex="0" aria-label="Click to flip flashcard">
+            <div class="flip-card-inner shadow-xl rounded-3xl">
+              <!-- Front -->
+              <div class="flip-card-front bg-white border-2 border-slate-200/80 p-8 flex flex-col items-center justify-center text-center">
+                <span id="fc-pos" class="px-3 py-1 rounded-full bg-detective-light text-detective-dark text-xs font-extrabold uppercase tracking-wider mb-4">adj.</span>
+                <div id="fc-icon" class="w-16 h-16 rounded-2xl bg-slate-100 text-detective flex items-center justify-center mb-4"></div>
+                <h3 id="fc-word" class="font-display font-extrabold text-4xl sm:text-5xl text-navy mb-2">durable</h3>
+                <p id="fc-id-front" class="hidden mt-1 px-3 py-1 rounded-full bg-clue-light text-amber-800 text-sm font-bold">ID: awet / tahan lama</p>
+                <span class="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-400">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 12a8 8 0 11-2.34-5.66L20 9"/>
+                  </svg>
+                  Click card or press Space to reveal meaning
+                </span>
+              </div>
+              <!-- Back -->
+              <div class="flip-card-back bg-gradient-to-br from-navy to-slate-800 text-white p-8 flex flex-col items-center justify-center text-center border-2 border-navy">
+                <div class="flex items-center gap-2 mb-3">
+                  <span id="fc-back-word" class="font-display font-extrabold text-2xl text-teal-300">durable</span>
+                  <span id="fc-back-pos" class="text-xs font-bold px-2 py-0.5 rounded bg-white/15 text-slate-200">adj.</span>
+                </div>
+                <p id="fc-def" class="text-xl sm:text-2xl font-bold leading-snug mb-5">Strong and lasts a long time.</p>
+                <div class="w-full max-w-md bg-white/10 rounded-2xl px-5 py-3.5 border border-white/15 mb-3">
+                  <span class="text-[11px] uppercase tracking-wider font-bold text-teal-300 block mb-1">Example</span>
+                  <p id="fc-example" class="text-base sm:text-lg text-slate-100 italic">"This school bag is very durable."</p>
+                </div>
+                <p id="fc-id-back" class="hidden mt-1 px-3.5 py-1 rounded-full bg-clue text-navy text-sm font-extrabold">Bahasa: awet / tahan lama</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Single Card Action Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <button id="vocab-prev-btn" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-navy font-bold shadow-sm transition-colors">
+              ← Previous
+            </button>
+            <div class="flex items-center gap-2">
+              <button id="vocab-listen-btn" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-clue-light hover:bg-amber-200 text-amber-900 font-bold shadow-sm transition-colors">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+                </svg>
+                Listen
+              </button>
+              <button id="vocab-flip-btn" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-detective hover:bg-detective-dark text-white font-bold shadow-sm transition-colors">
+                Flip Card
+              </button>
+            </div>
+            <button id="vocab-next-btn" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-navy font-bold shadow-sm transition-colors">
+              Next →
+            </button>
+          </div>
+        </div>
+
+        <!-- All 5 Grid View (hidden by default) -->
+        <div id="vocab-grid-view" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-5"></div>
+
+        <!-- Continue Button -->
+        <div class="flex justify-center mt-7">
+          <button data-goto="3" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-navy hover:bg-slate-800 text-white font-display font-extrabold text-base sm:text-lg shadow-md transition-all">
+            <span>Ready? Go to Step 3: Spot the Fake!</span>
+            <span>→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 3: SPOT THE FAKE REVIEW (2:00) ==================== -->
+    <section id="step-3" class="step-section">
+      <div class="max-w-7xl mx-auto">
+        <!-- Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-fake-light text-fake text-xs font-extrabold uppercase tracking-wider mb-1">
+              Step 3 • 2:00 Read &amp; Detect
+            </span>
+            <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-navy">Which Review Is FAKE?</h2>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="clue-mode-btn" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border-2 border-clue text-amber-800 hover:bg-clue-light text-xs sm:text-sm font-extrabold shadow-sm transition-all">
+              <svg class="w-4 h-4 text-clue" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+              </svg>
+              <span id="clue-mode-label">Reveal Clues: OFF</span>
+            </button>
+            <button id="reset-reviews-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs sm:text-sm font-bold shadow-sm transition-colors">
+              Reset Activity
+            </button>
+          </div>
+        </div>
+
+        <!-- Feedback Banner -->
+        <div id="vote-feedback-banner" class="hidden mb-5 rounded-2xl p-4 sm:p-5 border-2 shadow-sm transition-all"></div>
+
+        <!-- Split Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          
+          <!-- Pinned Left Sidebar: Official Product Facts -->
+          <aside class="lg:col-span-3 lg:sticky lg:top-20 bg-white rounded-3xl p-5 shadow-md border border-slate-200/90">
+            <div class="flex items-center gap-3 mb-4 pb-3 border-b border-slate-100">
+              <div class="w-14 h-14 rounded-2xl bg-slate-100 p-1.5 flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 100 80" class="w-full h-full">
+                  <rect x="26" y="26" width="48" height="36" rx="14" fill="#FFFFFF" stroke="#94A3B8" stroke-width="3"/>
+                  <rect x="28" y="14" width="44" height="18" rx="9" fill="#E2E8F0" stroke="#94A3B8" stroke-width="2.5"/>
+                  <circle cx="50" cy="40" r="2.5" fill="#10B981"/>
+                  <rect x="10" y="34" width="9" height="24" rx="4.5" fill="#0F172A"/>
+                  <circle cx="14" cy="30" r="7" fill="#0F172A"/>
+                  <rect x="81" y="34" width="9" height="24" rx="4.5" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>
+                  <circle cx="86" cy="30" r="7" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>
+                </svg>
+              </div>
+              <div>
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-detective">Check Against Facts</div>
+                <h3 class="font-display font-extrabold text-sm text-navy leading-tight">SoundJoy Mini Earbuds</h3>
+                <div class="text-sm font-extrabold text-detective">Rp 129.000</div>
+              </div>
+            </div>
+
+            <ul class="space-y-2.5 text-sm">
+              <li class="flex items-start gap-2">
+                <span class="w-5 h-5 rounded-md bg-teal-100 text-detective-dark flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5">✓</span>
+                <div><span class="text-slate-500 text-xs block">Battery</span><strong class="text-navy">Up to 4 hours</strong></div>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="w-5 h-5 rounded-md bg-rose-100 text-fake flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5">✕</span>
+                <div><span class="text-slate-500 text-xs block">Water</span><strong class="text-navy">Not waterproof</strong></div>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="w-5 h-5 rounded-md bg-slate-200 text-navy flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5">●</span>
+                <div><span class="text-slate-500 text-xs block">Colors</span><strong class="text-navy">Black &amp; White only</strong></div>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="w-5 h-5 rounded-md bg-amber-100 text-amber-700 flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5">→</span>
+                <div><span class="text-slate-500 text-xs block">Delivery</span><strong class="text-navy">2–4 days</strong></div>
+              </li>
+            </ul>
+
+            <p class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 leading-snug">
+              Tip: Hover or tap <span class="border-b-2 border-dashed border-detective font-semibold text-detective-dark">teal words</span> for instant meanings!
+            </p>
+          </aside>
+
+          <!-- Main Area: 3 Customer Review Cards -->
+          <div id="reviews-container" class="lg:col-span-9 grid grid-cols-1 md:grid-cols-3 gap-4">
+
+            <!-- Review A: Rina S. -->
+            <article id="review-card-A" class="bg-white rounded-3xl p-5 shadow-md border-2 border-slate-200/80 flex flex-col justify-between transition-all">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold">Review A</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-honest-light text-emerald-800 text-[11px] font-bold">
+                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                    Verified Buyer
+                  </span>
+                </div>
+                <h3 class="font-display font-extrabold text-lg text-navy">Rina S.</h3>
+                <div class="flex items-center gap-1 mb-3">
+                  <span class="text-clue text-base tracking-tight">★★★★</span><span class="text-slate-300 text-base">★</span>
+                  <span class="text-xs font-bold text-slate-500 ml-1">4/5</span>
+                </div>
+                <p class="text-[15px] leading-relaxed text-slate-700 mb-5">
+                  "These earbuds are cheap and sound pretty good for music. The <span class="vocab-tip" tabindex="0" data-def="Part that gives power to a gadget (baterai)">battery</span> lasts <span class="clue-honest">around 4 hours</span>, just like the description says. I bought the <span class="clue-honest">black one</span>, and it <span class="clue-honest">arrived in 3 days</span>. Overall, it is <span class="vocab-tip" tabindex="0" data-def="Good enough for the money you pay (sepadan)">worth it</span> for students!"
+                </p>
+              </div>
+              <button data-vote="A" class="vote-btn w-full py-2.5 rounded-xl bg-slate-100 hover:bg-fake hover:text-white text-navy font-extrabold text-sm transition-all">
+                Vote: FAKE!
+              </button>
+            </article>
+
+            <!-- Review B: Budi K. -->
+            <article id="review-card-B" class="bg-white rounded-3xl p-5 shadow-md border-2 border-slate-200/80 flex flex-col justify-between transition-all">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold">Review B</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-honest-light text-emerald-800 text-[11px] font-bold">
+                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                    Verified Buyer
+                  </span>
+                </div>
+                <h3 class="font-display font-extrabold text-lg text-navy">Budi K.</h3>
+                <div class="flex items-center gap-1 mb-3">
+                  <span class="text-clue text-base tracking-tight">★★</span><span class="text-slate-300 text-base">★★★</span>
+                  <span class="text-xs font-bold text-slate-500 ml-1">2/5</span>
+                </div>
+                <p class="text-[15px] leading-relaxed text-slate-700 mb-5">
+                  "The sound is okay, not great, so I feel a little <span class="vocab-tip" tabindex="0" data-def="Sad because something is not good enough (kecewa)">disappointed</span>. It is easy to carry in my pocket, and my <span class="clue-honest">white pair</span> looks nice. However, the case feels thin and not very <span class="vocab-tip" tabindex="0" data-def="Strong and lasts a long time (awet)">durable</span>."
+                </p>
+              </div>
+              <button data-vote="B" class="vote-btn w-full py-2.5 rounded-xl bg-slate-100 hover:bg-fake hover:text-white text-navy font-extrabold text-sm transition-all">
+                Vote: FAKE!
+              </button>
+            </article>
+
+            <!-- Review C: MegaStar99 -->
+            <article id="review-card-C" class="bg-white rounded-3xl p-5 shadow-md border-2 border-slate-200/80 flex flex-col justify-between transition-all">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-extrabold">Review C</span>
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold clue-hype">
+                    ! Unverified Account
+                  </span>
+                </div>
+                <h3 class="font-display font-extrabold text-lg text-navy">MegaStar99</h3>
+                <div class="flex items-center gap-1 mb-3">
+                  <span class="text-clue text-base tracking-tight">★★★★★</span>
+                  <span class="text-xs font-bold text-slate-500 ml-1">5/5</span>
+                </div>
+                <p class="text-[15px] leading-relaxed text-slate-700 mb-5">
+                  "<span class="clue-hype">BEST EARBUDS EVER!!</span> I got the <span class="clue-fake">pink one</span> and wore it <span class="clue-fake">while swimming in the pool</span>! The sound is amazing, and the <span class="vocab-tip" tabindex="0" data-def="Part that gives power to a gadget (baterai)">battery</span> lasts <span class="clue-fake">24 hours non-stop</span>! It even <span class="clue-fake">arrived the same hour</span> I ordered it! <span class="clue-hype">I will buy 100 more!</span>"
+                </p>
+              </div>
+              <button data-vote="C" class="vote-btn w-full py-2.5 rounded-xl bg-slate-100 hover:bg-fake hover:text-white text-navy font-extrabold text-sm transition-all">
+                Vote: FAKE!
+              </button>
+            </article>
+          </div>
+        </div>
+
+        <!-- Evidence Comparison Table (revealed when Review C is solved) -->
+        <div id="evidence-table-box" class="hidden mt-6 bg-white rounded-3xl p-5 sm:p-6 shadow-lg border-2 border-honest">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h3 class="font-display font-extrabold text-xl text-navy flex items-center gap-2">
+              <span class="w-8 h-8 rounded-xl bg-honest-light text-honest flex items-center justify-center text-lg">✓</span>
+              Evidence Comparison Table: Review C vs. Official Facts
+            </h3>
+            <button data-goto="4" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-detective hover:bg-detective-dark text-white font-bold text-sm shadow-sm transition-colors">
+              Go to Step 4: Quick Quiz →
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm sm:text-base">
+              <thead>
+                <tr class="border-b-2 border-slate-200 text-slate-500 text-xs uppercase tracking-wider">
+                  <th class="py-2.5 px-3">Clue</th>
+                  <th class="py-2.5 px-3 text-fake">MegaStar99's Fake Claim</th>
+                  <th class="py-2.5 px-3 text-honest">Official Product Fact</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 font-medium">
+                <tr>
+                  <td class="py-2.5 px-3 font-bold text-navy">Color</td>
+                  <td class="py-2.5 px-3 bg-fake-light/40 text-red-800">"pink one"</td>
+                  <td class="py-2.5 px-3 bg-honest-light/40 text-emerald-900">Black &amp; White only</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 px-3 font-bold text-navy">Water</td>
+                  <td class="py-2.5 px-3 bg-fake-light/40 text-red-800">"while swimming in the pool"</td>
+                  <td class="py-2.5 px-3 bg-honest-light/40 text-emerald-900">Not waterproof (Keep dry!)</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 px-3 font-bold text-navy">Battery</td>
+                  <td class="py-2.5 px-3 bg-fake-light/40 text-red-800">"battery lasts 24 hours"</td>
+                  <td class="py-2.5 px-3 bg-honest-light/40 text-emerald-900">Up to 4 hours</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 px-3 font-bold text-navy">Delivery</td>
+                  <td class="py-2.5 px-3 bg-fake-light/40 text-red-800">"arrived the same hour"</td>
+                  <td class="py-2.5 px-3 bg-honest-light/40 text-emerald-900">Delivery: 2–4 days</td>
+                </tr>
+                <tr>
+                  <td class="py-2.5 px-3 font-bold text-navy">Bonus Red Flag</td>
+                  <td class="py-2.5 px-3 bg-clue-light/50 text-amber-900" colspan="2">Unverified account &amp; extreme hype ("I will buy 100 more!")</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== STEP 4: QUICK DETECTIVE QUIZ (1:30) ==================== -->
+    <section id="step-4" class="step-section">
+      <div class="max-w-3xl mx-auto">
+        <!-- Header -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-detective-light text-detective-dark text-xs font-extrabold uppercase tracking-wider mb-1">
+              Step 4 • 1:30 Quick Quiz
+            </span>
+            <h2 class="font-display font-extrabold text-2xl sm:text-3xl text-navy">Detective Check-Up</h2>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="quiz-score-badge" class="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 font-display font-extrabold text-sm text-navy shadow-sm">
+              Score: <span class="text-detective" id="quiz-score-num">0</span> / 4
+            </span>
+          </div>
+        </div>
+
+        <!-- Quiz Card -->
+        <div id="quiz-active-card" class="bg-white rounded-3xl p-6 sm:p-8 shadow-lg border border-slate-200/80">
+          <!-- Progress Dots -->
+          <div class="flex items-center justify-between mb-6">
+            <span id="quiz-q-label" class="text-sm font-bold text-slate-500">Q1 of 4 • Reading for detail</span>
+            <div id="quiz-dots" class="flex items-center gap-2"></div>
+          </div>
+
+          <!-- Question -->
+          <h3 id="quiz-question" class="font-display font-extrabold text-xl sm:text-2xl text-navy leading-snug mb-6"></h3>
+
+          <!-- Options -->
+          <div id="quiz-options" class="space-y-3 mb-5"></div>
+
+          <!-- Explanation Box -->
+          <div id="quiz-explanation" class="hidden rounded-2xl p-4 border-2 text-sm sm:text-base font-medium mb-5"></div>
+
+          <!-- Next Button -->
+          <div class="flex justify-end">
+            <button id="quiz-next-btn" class="hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-detective hover:bg-detective-dark text-white font-display font-extrabold shadow-sm transition-all">
+              <span id="quiz-next-label">Next Question</span> →
+            </button>
+          </div>
+        </div>
+
+        <!-- Case Complete Summary -->
+        <div id="quiz-summary-card" class="hidden bg-white rounded-3xl p-7 sm:p-10 shadow-xl border-2 border-detective/30 text-center">
+          <div class="w-20 h-20 rounded-full bg-detective-light text-detective mx-auto flex items-center justify-center mb-4">
+            <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+          </div>
+          <span class="inline-block px-3.5 py-1 rounded-full bg-clue-light text-amber-900 text-xs font-extrabold uppercase tracking-wider mb-2">Case Complete</span>
+          <h3 id="summary-rank" class="font-display font-extrabold text-3xl sm:text-4xl text-navy mb-2">Master Consumer Detective!</h3>
+          <p class="text-lg font-bold text-slate-600 mb-6">
+            Final Score: <span id="summary-score" class="text-detective text-2xl font-extrabold">4 / 4</span>
+          </p>
+
+          <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 max-w-xl mx-auto mb-7 text-left">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3 text-center">3 Rules for Smart Buyers</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+              <div class="bg-white rounded-xl p-3 border border-slate-200/80 shadow-sm">
+                <div class="font-display font-extrabold text-detective text-lg mb-0.5">1</div>
+                <div class="text-sm font-bold text-navy">Check the facts</div>
+              </div>
+              <div class="bg-white rounded-xl p-3 border border-slate-200/80 shadow-sm">
+                <div class="font-display font-extrabold text-clue text-lg mb-0.5">2</div>
+                <div class="text-sm font-bold text-navy">Don't trust hype</div>
+              </div>
+              <div class="bg-white rounded-xl p-3 border border-slate-200/80 shadow-sm">
+                <div class="font-display font-extrabold text-honest text-lg mb-0.5">3</div>
+                <div class="text-sm font-bold text-navy">Low stars can be honest</div>
+              </div>
+            </div>
+          </div>
+
+          <button id="replay-all-btn" class="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-navy hover:bg-slate-800 text-white font-display font-extrabold text-base sm:text-lg shadow-md transition-all">
+            ↻ Replay Case
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Teacher Guide Slide-Over Modal -->
+  <div id="guide-modal" class="fixed inset-0 z-50 hidden">
+    <div id="guide-backdrop" class="absolute inset-0 bg-navy/40 backdrop-blur-xs"></div>
+    <div class="absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl flex flex-col">
+      <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-detective">Micro-Teaching Script</span>
+          <h3 class="font-display font-extrabold text-xl text-navy">Teacher Guide (5 Min)</h3>
+        </div>
+        <button id="close-guide-btn" class="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center font-bold">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5 text-sm leading-relaxed">
+        <div>
+          <h4 class="font-display font-extrabold text-navy mb-2">5-Minute Pacing Breakdown</h4>
+          <ul class="space-y-2">
+            <li class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><strong>0:00–0:30 • Case Brief:</strong> Read the mission aloud &amp; highlight the 4 product facts.</li>
+            <li class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><strong>0:30–1:30 • Vocab:</strong> Drill 5 cards rapidly (toggle <em>ID Hint</em> only if needed).</li>
+            <li class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><strong>1:30–3:30 • Read &amp; Detect:</strong> Pairs scan A, B, C → vote → toggle <em>Reveal Clues</em> → check the Evidence Table.</li>
+            <li class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><strong>3:30–5:00 • Quick Quiz:</strong> Whole-class choral vote for Q1–Q4 &amp; celebrate takeaways.</li>
+          </ul>
+        </div>
+
+        <div>
+          <h4 class="font-display font-extrabold text-navy mb-2">Ready-to-Say Prompts &amp; CCQs</h4>
+          <div class="space-y-2.5">
+            <div class="p-3 rounded-xl bg-teal-50/70 border border-teal-100 text-teal-950">
+              “Raise your hand if you ever bought something online that looked different!”
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-100 text-amber-950">
+              “If a review has 2 stars, is it fake? Why not?”
+            </div>
+            <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-100 text-rose-950">
+              “Which exact word in MegaStar99’s review proves it’s fake?”
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="font-display font-extrabold text-navy mb-2">Projector Keyboard Shortcuts</h4>
+          <div class="flex flex-wrap gap-2 text-xs font-bold text-slate-600">
+            <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200">← / → Navigate Steps</span>
+            <span class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200">Space Flip Flashcard</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Script -->
+  <script>
+    // ===================== STATE & DATA =====================
+    let currentStep = 1;
+
+    // Timer state (5:00 = 300s)
+    let timerSeconds = 300;
+    let timerInterval = null;
+    let timerRunning = false;
+
+    // Vocab data (5 A2 Keywords)
+    const vocabList = [
+      {
+        word: 'durable',
+        pos: 'adj.',
+        def: 'Strong and lasts a long time.',
+        example: '"This school bag is very durable."',
+        id: 'awet / tahan lama',
+        icon: `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`
+      },
+      {
+        word: 'disappointed',
+        pos: 'adj.',
+        def: 'Sad because something is not good enough.',
+        example: '"I was disappointed when the earphones broke."',
+        id: 'kecewa',
+        icon: `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M9 10h.01M15 10h.01M9 16c1.5-1.5 4.5-1.5 6 0"/></svg>`
+      },
+      {
+        word: 'battery',
+        pos: 'n.',
+        def: 'The part that gives power to a gadget.',
+        example: '"My phone battery lasts 5 hours."',
+        id: 'baterai',
+        icon: `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/><path d="M6 11v2m4-2v2"/></svg>`
+      },
+      {
+        word: 'worth it',
+        pos: 'phrase',
+        def: 'Good enough for the money you pay.',
+        example: '"Rp 129.000 is worth it for good music."',
+        id: 'sepadan / layak dibeli',
+        icon: `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 9V5a3 3 0 00-3-3l-4 9v11h11.28a2 2 0 002-1.7l1.38-9a2 2 0 00-2-2.3H14zM7 22H4a2 2 0 01-2-2v-7a2 2 0 012-2h3"/></svg>`
+      },
+      {
+        word: 'waterproof',
+        pos: 'adj.',
+        def: 'Safe in water; does not break when wet.',
+        example: '"Check if your watch is waterproof before swimming."',
+        id: 'tahan air',
+        icon: `<svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg>`
+      }
+    ];
+    let vocabIndex = 0;
+    let showIdHint = false;
+    let isGridView = false;
+
+    // Clue mode state
+    let clueModeOn = false;
+
+    // Quiz data
+    const quizQuestions = [
+      {
+        label: 'Reading for detail',
+        question: 'Why is MegaStar99\'s review fake?',
+        options: [
+          'It gives the earbuds 5 stars.',
+          'The details do not match the product facts.',
+          'The buyer used short sentences.'
+        ],
+        correct: 1,
+        explanation: 'Always compare review claims with the official product description!'
+      },
+      {
+        label: 'Critical reading',
+        question: 'Why did Budi K. give only 2 stars?',
+        options: [
+          'The earbuds broke inside a swimming pool.',
+          'His order arrived in the wrong color.',
+          'He feels the sound is not great and the case is not durable.'
+        ],
+        correct: 2,
+        explanation: 'A low-star review can still be honest and helpful to other buyers!'
+      },
+      {
+        label: 'Vocabulary in context',
+        question: 'Rina says: "Overall, it is _____ for students!" Which word means it is a good deal for the price?',
+        options: [
+          'disappointed',
+          'worth it',
+          'waterproof'
+        ],
+        correct: 1,
+        explanation: '\'Worth it\' means the quality is good enough for the money you pay (Rp 129.000).'
+      },
+      {
+        label: 'Mini Quick-Check (Real or Fake?)',
+        question: 'Read this new review: "I ordered the white earbuds on Monday and got them on Wednesday. The battery lasts about 3.5 hours. Great for studying!" Is it probably Real or Fake?',
+        options: [
+          'Probably Real & Honest',
+          'Definitely Fake'
+        ],
+        correct: 0,
+        explanation: 'It matches the color (white), delivery time (2 days), and battery life (up to 4 hours)!'
+      }
+    ];
+    let quizIndex = 0;
+    let quizScore = 0;
+    let quizAnswered = false;
+
+    // ===================== NAVIGATION =====================
+    function goToStep(stepNum) {
+      currentStep = Math.max(1, Math.min(4, Number(stepNum)));
+      document.querySelectorAll('.step-section').forEach(sec => sec.classList.remove('active'));
+      const target = document.getElementById(`step-${currentStep}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.step-tab').forEach(tab => {
+        const isActive = Number(tab.dataset.step) === currentStep;
+        if (isActive) {
+          tab.className = 'step-tab flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap bg-detective text-white shadow-sm';
+          const badge = tab.querySelector('span:nth-child(2)');
+          if (badge) badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-white/25 text-white font-semibold hidden sm:inline';
+        } else {
+          tab.className = 'step-tab flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap text-slate-600 hover:bg-white hover:text-navy';
+          const badge = tab.querySelector('span:nth-child(2)');
+          if (badge) badge.className = 'text-[10px] px-1.5 py-0.5 rounded bg-white/80 text-slate-500 font-semibold hidden sm:inline';
+        }
+      });
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.querySelectorAll('.step-tab').forEach(btn => {
+      btn.addEventListener('click', () => goToStep(btn.dataset.step));
+    });
+    document.querySelectorAll('[data-goto]').forEach(btn => {
+      btn.addEventListener('click', () => goToStep(btn.dataset.goto));
+    });
+
+    // ===================== TIMER (5:00) =====================
+    const timerBox = document.getElementById('timer-box');
+    const timerDisplay = document.getElementById('timer-display');
+    const timerToggle = document.getElementById('timer-toggle');
+    const timerIconPlay = document.getElementById('timer-icon-play');
+    const timerIconPause = document.getElementById('timer-icon-pause');
+    const timerReset = document.getElementById('timer-reset');
+
+    function updateTimerUI() {
+      const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+      const s = String(timerSeconds % 60).padStart(2, '0');
+      timerDisplay.textContent = `${m}:${s}`;
+
+      timerBox.classList.remove('timer-expired', 'bg-clue-light', 'border-clue', 'bg-slate-100', 'border-slate-200');
+      timerDisplay.classList.remove('text-amber-800', 'text-navy');
+
+      if (timerSeconds === 0) {
+        timerBox.classList.add('timer-expired', 'border-fake');
+      } else if (timerSeconds < 60) {
+        timerBox.classList.add('bg-clue-light', 'border-clue');
+        timerDisplay.classList.add('text-amber-800');
+      } else {
+        timerBox.classList.add('bg-slate-100', 'border-slate-200');
+        timerDisplay.classList.add('text-navy');
+      }
+    }
+
+    function toggleTimer() {
+      if (timerRunning) {
+        clearInterval(timerInterval);
+        timerRunning = false;
+        timerIconPlay.classList.remove('hidden');
+        timerIconPause.classList.add('hidden');
+      } else {
+        if (timerSeconds === 0) timerSeconds = 300;
+        timerRunning = true;
+        timerIconPlay.classList.add('hidden');
+        timerIconPause.classList.remove('hidden');
+        timerInterval = setInterval(() => {
+          if (timerSeconds > 0) {
+            timerSeconds--;
+            updateTimerUI();
+          } else {
+            clearInterval(timerInterval);
+            timerRunning = false;
+            timerIconPlay.classList.remove('hidden');
+            timerIconPause.classList.add('hidden');
+          }
+        }, 1000);
+      }
+    }
+
+    timerToggle.addEventListener('click', toggleTimer);
+    timerReset.addEventListener('click', () => {
+      clearInterval(timerInterval);
+      timerRunning = false;
+      timerSeconds = 300;
+      timerIconPlay.classList.remove('hidden');
+      timerIconPause.classList.add('hidden');
+      updateTimerUI();
+    });
+
+    // ===================== TEACHER GUIDE MODAL =====================
+    const guideModal = document.getElementById('guide-modal');
+    document.getElementById('open-guide-btn').addEventListener('click', () => guideModal.classList.remove('hidden'));
+    document.getElementById('close-guide-btn').addEventListener('click', () => guideModal.classList.add('hidden'));
+    document.getElementById('guide-backdrop').addEventListener('click', () => guideModal.classList.add('hidden'));
+
+    // ===================== STEP 2: VOCAB FLASHCARDS =====================
+    const mainFlipCard = document.getElementById('main-flip-card');
+    const fcPos = document.getElementById('fc-pos');
+    const fcIcon = document.getElementById('fc-icon');
+    const fcWord = document.getElementById('fc-word');
+    const fcIdFront = document.getElementById('fc-id-front');
+    const fcBackWord = document.getElementById('fc-back-word');
+    const fcBackPos = document.getElementById('fc-back-pos');
+    const fcDef = document.getElementById('fc-def');
+    const fcExample = document.getElementById('fc-example');
+    const fcIdBack = document.getElementById('fc-id-back');
+    const vocabProgress = document.getElementById('vocab-progress');
+    const vocabDots = document.getElementById('vocab-dots');
+    const vocabGridView = document.getElementById('vocab-grid-view');
+    const vocabSingleView = document.getElementById('vocab-single-view');
+
+    function renderVocabCard() {
+      const item = vocabList[vocabIndex];
+      mainFlipCard.classList.remove('flipped');
+      fcPos.textContent = item.pos;
+      fcIcon.innerHTML = item.icon;
+      fcWord.textContent = item.word;
+      fcIdFront.textContent = `ID: ${item.id}`;
+      fcBackWord.textContent = item.word;
+      fcBackPos.textContent = item.pos;
+      fcDef.textContent = item.def;
+      fcExample.textContent = item.example;
+      fcIdBack.textContent = `Bahasa: ${item.id}`;
+
+      fcIdFront.classList.toggle('hidden', !showIdHint);
+      fcIdBack.classList.toggle('hidden', !showIdHint);
+
+      vocabProgress.textContent = `Word ${vocabIndex + 1} of ${vocabList.length}`;
+      vocabDots.innerHTML = vocabList.map((_, i) =>
+        `<span class="h-2 rounded-full transition-all ${i === vocabIndex ? 'w-6 bg-detective' : 'w-2 bg-slate-300'}"></span>`
+      ).join('');
+    }
+
+    function renderVocabGrid() {
+      vocabGridView.innerHTML = vocabList.map((item, i) => `
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-detective-light text-detective-dark text-xs font-bold">${item.pos}</span>
+              <button onclick="speakWord('${item.word}')" class="w-8 h-8 rounded-lg bg-clue-light hover:bg-amber-200 text-amber-900 flex items-center justify-center" title="Listen">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07"/></svg>
+              </button>
+            </div>
+            <h4 class="font-display font-extrabold text-xl text-navy mb-1">${i + 1}. ${item.word}</h4>
+            <p class="text-sm font-medium text-slate-700 mb-2">${item.def}</p>
+            <p class="text-xs italic text-slate-500">${item.example}</p>
+          </div>
+          ${showIdHint ? `<div class="mt-3 pt-2 border-t border-slate-100 text-xs font-bold text-amber-800">ID: ${item.id}</div>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function speakWord(word) {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(word);
+        utter.lang = 'en-US';
+        utter.rate = 0.9;
+        window.speechSynthesis.speak(utter);
+      }
+    }
+
+    mainFlipCard.addEventListener('click', () => mainFlipCard.classList.toggle('flipped'));
+    document.getElementById('vocab-flip-btn').addEventListener('click', () => mainFlipCard.classList.toggle('flipped'));
+    document.getElementById('vocab-listen-btn').addEventListener('click', () => speakWord(vocabList[vocabIndex].word));
+    document.getElementById('vocab-prev-btn').addEventListener('click', () => {
+      vocabIndex = (vocabIndex - 1 + vocabList.length) % vocabList.length;
+      renderVocabCard();
+    });
+    document.getElementById('vocab-next-btn').addEventListener('click', () => {
+      vocabIndex = (vocabIndex + 1) % vocabList.length;
+      renderVocabCard();
+    });
+
+    document.getElementById('toggle-id-btn').addEventListener('click', () => {
+      showIdHint = !showIdHint;
+      const dot = document.getElementById('id-dot');
+      dot.className = showIdHint ? 'w-2.5 h-2.5 rounded-full bg-clue' : 'w-2.5 h-2.5 rounded-full bg-slate-300';
+      renderVocabCard();
+      renderVocabGrid();
+    });
+
+    document.getElementById('toggle-vocab-view-btn').addEventListener('click', () => {
+      isGridView = !isGridView;
+      vocabSingleView.classList.toggle('hidden', isGridView);
+      vocabGridView.classList.toggle('hidden', !isGridView);
+      document.getElementById('vocab-view-label').textContent = isGridView ? 'Card View' : 'All 5 Grid';
+      if (isGridView) renderVocabGrid();
+    });
+
+    // ===================== STEP 3: SPOT THE FAKE =====================
+    const reviewsContainer = document.getElementById('reviews-container');
+    const clueModeBtn = document.getElementById('clue-mode-btn');
+    const clueModeLabel = document.getElementById('clue-mode-label');
+    const voteBanner = document.getElementById('vote-feedback-banner');
+    const evidenceBox = document.getElementById('evidence-table-box');
+
+    function setClueMode(on) {
+      clueModeOn = on;
+      reviewsContainer.classList.toggle('clue-mode-on', clueModeOn);
+      clueModeLabel.textContent = clueModeOn ? 'Reveal Clues: ON' : 'Reveal Clues: OFF';
+      clueModeBtn.className = clueModeOn
+        ? 'inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-clue text-navy border-2 border-clue text-xs sm:text-sm font-extrabold shadow-sm transition-all'
+        : 'inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border-2 border-clue text-amber-800 hover:bg-clue-light text-xs sm:text-sm font-extrabold shadow-sm transition-all';
+    }
+
+    clueModeBtn.addEventListener('click', () => setClueMode(!clueModeOn));
+
+    function resetReviews() {
+      setClueMode(false);
+      voteBanner.classList.add('hidden');
+      evidenceBox.classList.add('hidden');
+      ['A', 'B', 'C'].forEach(id => {
+        const card = document.getElementById(`review-card-${id}`);
+        card.className = 'bg-white rounded-3xl p-5 shadow-md border-2 border-slate-200/80 flex flex-col justify-between transition-all';
+      });
+    }
+
+    document.getElementById('reset-reviews-btn').addEventListener('click', resetReviews);
+
+    document.querySelectorAll('.vote-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const choice = btn.dataset.vote;
+        resetCardBorders();
+        const selectedCard = document.getElementById(`review-card-${choice}`);
+        voteBanner.classList.remove('hidden');
+
+        if (choice === 'C') {
+          selectedCard.classList.add('border-fake', 'ring-4', 'ring-fake/15');
+          voteBanner.className = 'mb-5 rounded-2xl p-4 sm:p-5 border-2 border-honest bg-honest-light text-emerald-950 shadow-sm';
+          voteBanner.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-2">
+            <div><strong class="font-display text-lg">🎉 CASE SOLVED! MegaStar99 is FAKE!</strong><p class="text-sm mt-0.5">Look at the highlighted clues and the Evidence Comparison Table below.</p></div>
+          </div>`;
+          setClueMode(true);
+          evidenceBox.classList.remove('hidden');
+          launchConfetti();
+        } else if (choice === 'A') {
+          selectedCard.classList.add('border-clue', 'ring-4', 'ring-clue/15');
+          voteBanner.className = 'mb-5 rounded-2xl p-4 sm:p-5 border-2 border-clue bg-clue-light text-amber-950 shadow-sm';
+          voteBanner.innerHTML = `<strong class="font-display text-base">Not quite!</strong> Rina S. looks honest — her battery (4 hours), color (black), and delivery (3 days) match the official facts.`;
+        } else {
+          selectedCard.classList.add('border-clue', 'ring-4', 'ring-clue/15');
+          voteBanner.className = 'mb-5 rounded-2xl p-4 sm:p-5 border-2 border-clue bg-clue-light text-amber-950 shadow-sm';
+          voteBanner.innerHTML = `<strong class="font-display text-base">Not quite!</strong> A 2-star review like Budi K.'s can still be real and honest! His color (white) matches the facts, and he gives helpful feedback.`;
+        }
+      });
+    });
+
+    function resetCardBorders() {
+      ['A', 'B', 'C'].forEach(id => {
+        const card = document.getElementById(`review-card-${id}`);
+        card.className = 'bg-white rounded-3xl p-5 shadow-md border-2 border-slate-200/80 flex flex-col justify-between transition-all';
+      });
+    }
+
+    // ===================== STEP 4: QUICK QUIZ =====================
+    const quizQLabel = document.getElementById('quiz-q-label');
+    const quizDots = document.getElementById('quiz-dots');
+    const quizQuestion = document.getElementById('quiz-question');
+    const quizOptions = document.getElementById('quiz-options');
+    const quizExplanation = document.getElementById('quiz-explanation');
+    const quizNextBtn = document.getElementById('quiz-next-btn');
+    const quizNextLabel = document.getElementById('quiz-next-label');
+    const quizScoreNum = document.getElementById('quiz-score-num');
+    const quizActiveCard = document.getElementById('quiz-active-card');
+    const quizSummaryCard = document.getElementById('quiz-summary-card');
+
+    function renderQuizQuestion() {
+      quizAnswered = false;
+      const q = quizQuestions[quizIndex];
+      quizQLabel.textContent = `Q${quizIndex + 1} of ${quizQuestions.length} • ${q.label}`;
+      quizDots.innerHTML = quizQuestions.map((_, i) =>
+        `<span class="h-2.5 rounded-full transition-all ${i === quizIndex ? 'w-7 bg-detective' : i < quizIndex ? 'w-2.5 bg-honest' : 'w-2.5 bg-slate-200'}"></span>`
+      ).join('');
+      quizQuestion.textContent = q.question;
+      quizExplanation.classList.add('hidden');
+      quizNextBtn.classList.add('hidden');
+
+      const letters = ['A', 'B', 'C'];
+      quizOptions.innerHTML = q.options.map((opt, i) => `
+        <button data-opt="${i}" class="quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-slate-200 bg-slate-50/70 hover:bg-white hover:border-detective transition-all flex items-center gap-3.5 text-base sm:text-lg font-semibold text-navy">
+          <span class="w-9 h-9 rounded-xl bg-white border border-slate-300 font-display font-extrabold text-sm flex items-center justify-center shrink-0">${letters[i]}</span>
+          <span>${opt}</span>
+        </button>
+      `).join('');
+
+      document.querySelectorAll('.quiz-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleQuizAnswer(Number(btn.dataset.opt)));
+      });
+    }
+
+    function handleQuizAnswer(selectedIdx) {
+      if (quizAnswered) return;
+      quizAnswered = true;
+      const q = quizQuestions[quizIndex];
+      const isCorrect = selectedIdx === q.correct;
+
+      if (isCorrect) {
+        quizScore++;
+        quizScoreNum.textContent = quizScore;
+      }
+
+      document.querySelectorAll('.quiz-opt-btn').forEach((btn, i) => {
+        btn.disabled = true;
+        btn.classList.remove('hover:bg-white', 'hover:border-detective');
+        if (i === q.correct) {
+          btn.className = 'quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-honest bg-honest-light text-emerald-950 flex items-center gap-3.5 text-base sm:text-lg font-bold';
+        } else if (i === selectedIdx && !isCorrect) {
+          btn.className = 'quiz-opt-btn w-full text-left p-4 rounded-2xl border-2 border-fake bg-fake-light text-red-900 flex items-center gap-3.5 text-base sm:text-lg font-bold';
+        } else {
+          btn.classList.add('opacity-55');
+        }
+      });
+
+      quizExplanation.classList.remove('hidden');
+      quizExplanation.className = isCorrect
+        ? 'rounded-2xl p-4 border-2 border-honest/50 bg-honest-light/60 text-emerald-950 text-sm sm:text-base font-medium mb-5'
+        : 'rounded-2xl p-4 border-2 border-fake/40 bg-fake-light/60 text-red-950 text-sm sm:text-base font-medium mb-5';
+      quizExplanation.innerHTML = `<strong>${isCorrect ? 'Correct! ✓' : 'Nice try!'}</strong> ${q.explanation}`;
+
+      quizNextLabel.textContent = quizIndex < quizQuestions.length - 1 ? 'Next Question' : 'See Final Score';
+      quizNextBtn.classList.remove('hidden');
+    }
+
+    quizNextBtn.addEventListener('click', () => {
+      if (quizIndex < quizQuestions.length - 1) {
+        quizIndex++;
+        renderQuizQuestion();
+      } else {
+        quizActiveCard.classList.add('hidden');
+        quizSummaryCard.classList.remove('hidden');
+        document.getElementById('summary-score').textContent = `${quizScore} / ${quizQuestions.length}`;
+        document.getElementById('summary-rank').textContent = quizScore >= 3
+          ? 'Master Consumer Detective!'
+          : 'Great Detective Training!';
+        if (quizScore >= 3) launchConfetti();
+      }
+    });
+
+    document.getElementById('replay-all-btn').addEventListener('click', () => {
+      quizIndex = 0;
+      quizScore = 0;
+      quizScoreNum.textContent = '0';
+      quizSummaryCard.classList.add('hidden');
+      quizActiveCard.classList.remove('hidden');
+      resetReviews();
+      renderQuizQuestion();
+      goToStep(1);
+    });
+
+    // ===================== KEYBOARD SHORTCUTS =====================
+    document.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowRight') {
+        if (currentStep < 4) goToStep(currentStep + 1);
+      } else if (e.key === 'ArrowLeft') {
+        if (currentStep > 1) goToStep(currentStep - 1);
+      } else if ((e.key === ' ' || e.key === 'Enter') && currentStep === 2 && !isGridView) {
+        if (e.target === document.body || e.target === mainFlipCard) {
+          e.preventDefault();
+          mainFlipCard.classList.toggle('flipped');
+        }
+      }
+    });
+
+    // ===================== CONFETTI EFFECT =====================
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ['#0D9488', '#F59E0B', '#10B981', '#EF4444', '#3B82F6'];
+      const particles = Array.from({ length: 85 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 120,
+        size: 6 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vy: 3 + Math.random() * 4,
+        vx: (Math.random() - 0.5) * 4,
+        rot: Math.random() * 360,
+        vrot: (Math.random() - 0.5) * 10
+      }));
+
+      let frame = 0;
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.rot * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        });
+        frame++;
+        if (frame < 130) {
+          requestAnimationFrame(draw);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(draw);
+    }
+
+    // ===================== INITIALIZE =====================
+    goToStep(1);
+    updateTimerUI();
+    renderVocabCard();
+    renderQuizQuestion();
+  </script>
+</body>
+</html>
